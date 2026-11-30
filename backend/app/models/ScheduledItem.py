@@ -1,13 +1,14 @@
 from datetime import date
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer
+from sqlalchemy import Boolean, Date, ForeignKey, Integer, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
 if TYPE_CHECKING:
     from app.models.ScheduleRun import ScheduleRun
+    from app.models.Task import Task
 
 
 class ScheduledItem(Base):
@@ -22,5 +23,11 @@ class ScheduledItem(Base):
     end_date: Mapped[date] = mapped_column(Date)
     slack_hours: Mapped[int] = mapped_column(Integer)
     is_critical: Mapped[bool] = mapped_column(Boolean)
+    is_late: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
     schedule_run: Mapped["ScheduleRun"] = relationship(back_populates="items")
+    task: Mapped["Task"] = relationship()
+
+    @property
+    def task_title(self) -> str:
+        return self.task.title

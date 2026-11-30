@@ -27,5 +27,7 @@ class ScheduleRun(Base):
     )
 
     items: Mapped[list["ScheduledItem"]] = relationship(
-        back_populates="schedule_run", cascade="all, delete-orphan"
+        back_populates="schedule_run",
+        cascade="all, delete-orphan",
+        order_by="ScheduledItem.id",
     )

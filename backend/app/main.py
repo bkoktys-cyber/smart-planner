@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.api import auth, projects, tasks, users
+from app.api import auth, projects, schedules, tasks, users
 from app.services.errors import BusinessRuleError, ConflictError, NotFoundError, ServiceError
 
 app = FastAPI(title="Smart Planner API")
@@ -10,6 +10,7 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(projects.router)
 app.include_router(tasks.router)
+app.include_router(schedules.router)
 
 ERROR_STATUS = {NotFoundError: 404, ConflictError: 409, BusinessRuleError: 400}
 
