@@ -1,7 +1,14 @@
 from fastapi import APIRouter, status
 
 from app.api.deps import CurrentUser, DbSession
-from app.schemas.schedule import ScheduleCreate, ScheduleOut, ScheduleSummaryOut
+from app.schemas.schedule import (
+    CompareOut,
+    ScheduleCreate,
+    ScheduleOut,
+    ScheduleSummaryOut,
+    WhatIfOut,
+    WhatIfRequest,
+)
 from app.services import schedule_service
 
 router = APIRouter(tags=["schedules"])
@@ -21,3 +28,15 @@ def list_schedules(project_id: int, user: CurrentUser, db: DbSession):
 @router.get("/api/schedules/{schedule_id}", response_model=ScheduleOut)
 def get_schedule(schedule_id: int, user: CurrentUser, db: DbSession):
     return schedule_service.get_schedule(db, user, schedule_id)
+
+
+@router.post("/api/projects/{project_id}/what-if", response_model=WhatIfOut)
+def what_if(project_id: int, data: WhatIfRequest, user: CurrentUser, db: DbSession):
+    return schedule_service.what_if(
+        db, user, project_id, data.task_id, data.delay_hours, data.strategy
+    )
+
+
+@router.get("/api/projects/{project_id}/compare-strategies", response_model=CompareOut)
+def compare_strategies(project_id: int, user: CurrentUser, db: DbSession):
+    return schedule_service.compare_strategies(db, user, project_id)
