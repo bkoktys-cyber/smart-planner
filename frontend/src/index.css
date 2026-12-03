@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+/* Тёмная тема включается классом .dark на <html> */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Светлая тема */
+:root {
+  --bg: #F3F0E8;
+  --surface: #FFFFFF;
+  --surface-2: #ECE8DE;
+  --line: #D9D4C7;
+  --fg: #121212;
+  --muted: #5C5A55;
+  --crit: #121212;
+  --crit-text: #F3F0E8;
+  --late: #D93025;
+  --danger: #C0261B;
+  --ok: #2F6B0E;
+}
+
+/* Тёмная тема — основная */
+.dark {
+  --bg: #0B0B0D;
+  --surface: #151518;
+  --surface-2: #1C1C21;
+  --line: #2A2A31;
+  --fg: #F2F0EA;
+  --muted: #A09E98;
+  --crit: #C8F169;
+  --crit-text: #0B0B0D;
+  --late: #FF6B5B;
+  --danger: #FF6B5B;
+  --ok: #C8F169;
+}
+
+/* Превращаем переменные в классы Tailwind: bg-surface, text-muted, border-line... */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-crit: var(--crit);
+  --color-crit-text: var(--crit-text);
+  --color-late: var(--late);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --color-lime: #C8F169;
+  --color-ink: #0B0B0D;
+  --font-display: "Unbounded", sans-serif;
+  --font-sans: "Golos Text", system-ui, sans-serif;
+}
+
+body {
+  @apply bg-bg text-fg font-sans;
+  transition: background-color 0.3s, color 0.3s;
+}
