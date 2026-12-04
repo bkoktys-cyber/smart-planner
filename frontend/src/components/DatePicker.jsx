@@ -83,7 +83,7 @@ export default function DatePicker({ value, onChange, min = toIso(new Date()), p
       </button>
 
       {open && (
-        <div className="absolute z-20 mt-2 w-[300px] max-w-[calc(100vw-48px)] bg-surface border-[1.5px] border-line rounded-2xl p-4 shadow-[6px_6px_0_var(--crit)] flex flex-col gap-3">
+        <div className="absolute z-20 mt-2 w-75 max-w-[calc(100vw-48px)] bg-surface border-[1.5px] border-line rounded-2xl p-4 shadow-[6px_6px_0_var(--crit)] flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <button type="button" onClick={() => move(-1)} disabled={!canGoBack} aria-label="Предыдущий месяц" className="w-9 h-9 rounded-lg text-lg hover:bg-surface-2 disabled:opacity-30">‹</button>
             <span className="font-display font-bold text-sm">{MONTHS[view.month]} {view.year}</span>
