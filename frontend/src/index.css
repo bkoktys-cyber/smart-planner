@@ -5,6 +5,8 @@
 
 /* Светлая тема */
 :root {
+  color-scheme: light;
+  --bg: #F3F0E8;
   --bg: #F3F0E8;
   --surface: #FFFFFF;
   --surface-2: #ECE8DE;
@@ -20,6 +22,8 @@
 
 /* Тёмная тема — основная */
 .dark {
+  color-scheme: dark;
+  --bg: #0B0B0D;
   --bg: #0B0B0D;
   --surface: #151518;
   --surface-2: #1C1C21;
@@ -55,4 +59,11 @@
 body {
   @apply bg-bg text-fg font-sans;
   transition: background-color 0.3s, color 0.3s;
+}
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--crit);
+    outline-offset: 3px;
+    border-radius: 10px;
+  }
 }

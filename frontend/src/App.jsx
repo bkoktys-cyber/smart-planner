@@ -1,7 +1,8 @@
 import { Routes, Route } from 'react-router'
 import Header from './components/Header'
+import RequireAuth from './components/RequireAuth'
 import Landing from './pages/Landing'
-import Login from './pages/Login'
+import AuthPage from './pages/AuthPage'
 import Projects from './pages/Projects'
 import ProjectPage from './pages/ProjectPage'
 
@@ -12,9 +13,10 @@ export default function App() {
       <main className="max-w-6xl mx-auto px-6">
         <Routes>
           <Route path="/" element={<Landing />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/projects" element={<Projects />} />
-          <Route path="/projects/:id" element={<ProjectPage />} />
+          <Route path="/login" element={<AuthPage mode="login" />} />
+          <Route path="/register" element={<AuthPage mode="register" />} />
+          <Route path="/projects" element={<RequireAuth><Projects /></RequireAuth>} />
+          <Route path="/projects/:id" element={<RequireAuth><ProjectPage /></RequireAuth>} />
           <Route path="*" element={<p className="py-16 text-muted">Страница не найдена</p>} />
         </Routes>
       </main>

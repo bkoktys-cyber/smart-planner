@@ -24,11 +24,20 @@ export async function api(path, { method = 'GET', body, form } = {}) {
 
   const res = await fetch(API_URL + path, { method, headers, body: payload })
   if (res.status === 204) return null
+  // Токен протух или недействителен — выходим из аккаунта
+  if (res.status === 401 && token) {
+    setToken(null)
+    window.dispatchEvent(new Event('auth:logout'))
+  }
+
 
   const data = await res.json().catch(() => null)
-  if (!res.ok) {
+    if (!res.ok) {
     const detail = data?.detail
-    throw new Error(typeof detail === 'string' ? detail : 'Проверьте введённые данные')
+    let message = 'Проверьте введённые данные'
+    if (typeof detail === 'string') message = detail
+    else if (Array.isArray(detail) && detail[0]?.msg) message = detail[0].msg.replace(/^Value error, /, '')
+    throw new Error(message)
   }
   return data
 }

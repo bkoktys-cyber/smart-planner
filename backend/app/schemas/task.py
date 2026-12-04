@@ -1,7 +1,9 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.schemas.project import check_not_in_past
 
 TaskStatus = Literal["todo", "in_progress", "done"]
 
@@ -11,6 +13,10 @@ class TaskCreate(BaseModel):
     duration_hours: int = Field(gt=0, le=1000)
     priority: int = Field(default=3, ge=1, le=5)
     deadline: date | None = None
+    @field_validator("deadline")
+    @classmethod
+    def deadline_not_in_past(cls, value):
+        return check_not_in_past(value)
 
 
 class TaskUpdate(BaseModel):
@@ -19,6 +25,10 @@ class TaskUpdate(BaseModel):
     priority: int | None = Field(default=None, ge=1, le=5)
     deadline: date | None = None
     status: TaskStatus | None = None
+    @field_validator("deadline")
+    @classmethod
+    def deadline_not_in_past(cls, value):
+        return check_not_in_past(value)
 
 
 class TaskOut(BaseModel):
@@ -44,3 +54,4 @@ class LinkOut(BaseModel):
     id: int
     predecessor_id: int
     successor_id: int
+
