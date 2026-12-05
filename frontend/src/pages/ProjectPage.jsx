@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { api } from '../api'
 import { formatDate, plural } from '../lib/format'
 import TaskForm from '../components/TaskForm'
+import LinksCard from '../components/LinksCard'
 
 const STAMPS = {
   ok: { text: 'успею ✓', cls: 'text-ok border-ok' },
@@ -11,35 +12,42 @@ const STAMPS = {
 }
 
 const STRATEGIES = [
-  ['edf', 'EDF', 'Сначала задачи с ближайшим сроком'],
-  ['priority', 'Priority', 'Сначала самые важные задачи'],
+  ['edf', 'EDF', 'Сначала то, что горит: задачи с ближайшим сроком'],
+  ['priority', 'Priority', 'Сначала то, что важно: задачи с высоким приоритетом'],
 ]
 
 function formatDateTime(iso) {
   return new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
+const iconButton = 'w-10 h-10 rounded-lg text-muted hover:text-fg hover:bg-surface-2 flex items-center justify-center'
+
 export default function ProjectPage() {
   const { id } = useParams()
   const [project, setProject] = useState(null)
   const [tasks, setTasks] = useState([])
+  const [links, setLinks] = useState([])
   const [plan, setPlan] = useState(null)
   const [error, setError] = useState('')
   const [adding, setAdding] = useState(false)
+  const [editingId, setEditingId] = useState(null)
+  const [confirmId, setConfirmId] = useState(null)
   const [strategy, setStrategy] = useState('edf')
   const [building, setBuilding] = useState(false)
   const [buildError, setBuildError] = useState('')
-  const [changed, setChanged] = useState(false) // задачи менялись после последнего плана
+  const [changed, setChanged] = useState(false) // задачи или связи менялись после плана
 
   const load = useCallback(async () => {
     try {
-      const [p, t, schedules] = await Promise.all([
+      const [p, t, l, schedules] = await Promise.all([
         api(`/api/projects/${id}`),
         api(`/api/projects/${id}/tasks`),
+        api(`/api/projects/${id}/links`),
         api(`/api/projects/${id}/schedules`),
       ])
       setProject(p)
       setTasks(t)
+      setLinks(l)
       const latest = schedules.length ? await api(`/api/schedules/${schedules[0].id}`) : null
       setPlan(latest)
       if (latest) setStrategy(latest.strategy)
@@ -51,6 +59,12 @@ export default function ProjectPage() {
   useEffect(() => {
     load()
   }, [load])
+
+  // Что-то поменяли — отмечаем, что план устарел, и перезагружаем данные
+  function afterChange() {
+    setChanged(true)
+    load()
+  }
 
   async function buildPlan() {
     setBuildError('')
@@ -66,9 +80,20 @@ export default function ProjectPage() {
     }
   }
 
+  async function deleteTask(taskId) {
+    try {
+      await api(`/api/tasks/${taskId}`, { method: 'DELETE' })
+      setConfirmId(null)
+      afterChange()
+    } catch (e) {
+      setBuildError(e.message)
+    }
+  }
+
   if (error) return <p className="py-16 text-danger">{error}</p>
   if (!project) return <p className="py-16 text-muted">Загружаем проект…</p>
 
+  const titles = Object.fromEntries(tasks.map((t) => [t.id, t.title]))
   const planByTask = Object.fromEntries((plan?.items ?? []).map((i) => [i.task_id, i]))
   const missingInPlan = plan && tasks.some((t) => !planByTask[t.id])
   const stale = Boolean(plan) && (changed || missingInPlan)
@@ -92,9 +117,7 @@ export default function ProjectPage() {
           <p className="text-muted">{meta}</p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
-          <span
-            className={`font-display font-extrabold text-lg uppercase border-[3px] rounded-xl px-4 py-2 -rotate-3 transition ${stamp.cls} ${stale ? 'opacity-40' : ''}`}
-          >
+          <span className={`font-display font-extrabold text-lg uppercase border-[3px] rounded-xl px-4 py-2 -rotate-3 transition ${stamp.cls} ${stale ? 'opacity-40' : ''}`}>
             {stamp.text}
           </span>
           <button onClick={() => setAdding(true)} className="h-12 px-5 rounded-xl border-[1.5px] border-line font-semibold hover:border-crit">
@@ -109,18 +132,15 @@ export default function ProjectPage() {
           <div className="flex flex-col gap-1">
             <h2 className="font-display font-bold text-xl">План</h2>
             <span className="text-sm text-muted">
-              {plan
-                ? `Построен ${formatDateTime(plan.created_at)} · ${plan.strategy.toUpperCase()}`
-                : 'Ещё не строили'}
+              {plan ? `Построен ${formatDateTime(plan.created_at)} · ${plan.strategy.toUpperCase()}` : 'Ещё не строили'}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex bg-surface-2 rounded-xl p-1">
-              {STRATEGIES.map(([key, label, hint]) => (
+              {STRATEGIES.map(([key, label]) => (
                 <button
                   key={key}
                   onClick={() => setStrategy(key)}
-                  title={hint}
                   aria-pressed={strategy === key}
                   className={`h-10 px-4 rounded-lg text-sm font-bold ${strategy === key ? 'bg-fg text-bg' : 'text-muted hover:text-fg'}`}
                 >
@@ -128,11 +148,7 @@ export default function ProjectPage() {
                 </button>
               ))}
             </div>
-            <button
-              onClick={buildPlan}
-              disabled={building || tasks.length === 0}
-              className="h-12 px-5 rounded-xl bg-lime text-ink font-bold disabled:opacity-50"
-            >
+            <button onClick={buildPlan} disabled={building || tasks.length === 0} className="h-12 px-5 rounded-xl bg-lime text-ink font-bold disabled:opacity-50">
               {building ? 'Считаем…' : plan ? 'Перестроить план' : 'Составить план'}
             </button>
           </div>
@@ -143,13 +159,11 @@ export default function ProjectPage() {
         {stale && (
           <div className="flex items-center gap-3 rounded-2xl border border-crit px-4 py-3 text-sm">
             <span className="w-2 h-2 rounded-full bg-crit shrink-0" />
-            Задачи изменились после построения плана — нажми «Перестроить план», чтобы обновить даты.
+            Задачи или связи изменились после построения плана — нажми «Перестроить план».
           </div>
         )}
 
-        {buildError && (
-          <p role="alert" className="text-danger text-sm border border-danger rounded-2xl px-4 py-3">{buildError}</p>
-        )}
+        {buildError && <p role="alert" className="text-danger text-sm border border-danger rounded-2xl px-4 py-3">{buildError}</p>}
 
         {plan && (
           <div className="flex flex-col gap-2">
@@ -157,9 +171,7 @@ export default function ProjectPage() {
             {plan.warnings.length === 0 ? (
               <span className="text-sm text-muted">Нет — все задачи успевают к своим срокам.</span>
             ) : (
-              plan.warnings.map((w) => (
-                <span key={w} className="text-sm text-danger">{w}</span>
-              ))
+              plan.warnings.map((w) => <span key={w} className="text-sm text-danger">{w}</span>)
             )}
           </div>
         )}
@@ -175,8 +187,7 @@ export default function ProjectPage() {
           onCancel={() => setAdding(false)}
           onSaved={() => {
             setAdding(false)
-            setChanged(true)
-            load()
+            afterChange()
           }}
         />
       )}
@@ -190,35 +201,81 @@ export default function ProjectPage() {
         ) : (
           <ul className="flex flex-col">
             {tasks.map((t) => {
+              if (editingId === t.id) {
+                return (
+                  <li key={t.id} className="py-3">
+                    <TaskForm
+                      projectId={id}
+                      task={t}
+                      onCancel={() => setEditingId(null)}
+                      onSaved={() => {
+                        setEditingId(null)
+                        afterChange()
+                      }}
+                    />
+                  </li>
+                )
+              }
+
               const item = planByTask[t.id]
               let dot = 'bg-line'
               if (item) dot = item.is_late ? 'bg-late' : item.is_critical ? 'bg-crit' : 'border-2 border-muted'
+              const after = links.filter((l) => l.successor_id === t.id).map((l) => titles[l.predecessor_id])
+
               return (
                 <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-4 border-b border-line last:border-0">
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
                     <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${dot}`} />
-                    <div className="flex flex-col">
+                    <div className="flex flex-col min-w-0">
                       <span className="font-semibold">{t.title}</span>
                       <span className="text-sm text-muted">
                         {t.duration_hours} ч · приоритет {t.priority}
                         {t.deadline && ` · срок ${formatDate(t.deadline)}`}
                       </span>
+                      {after.length > 0 && <span className="text-xs text-muted">после: {after.join(', ')}</span>}
                     </div>
                   </div>
-                  {item ? (
-                    <span className={`text-sm font-medium ${item.is_late ? 'text-danger' : ''}`}>
-                      {formatDate(item.start_date)} — {formatDate(item.end_date)}
-                      {item.is_late && ' · опоздает'}
-                    </span>
-                  ) : (
-                    plan && <span className="text-sm text-muted">нет в плане</span>
-                  )}
+
+                  <div className="flex items-center gap-2 ml-auto">
+                    {item ? (
+                      <span className={`text-sm font-medium mr-2 ${item.is_late ? 'text-danger' : ''}`}>
+                        {formatDate(item.start_date)} — {formatDate(item.end_date)}
+                        {item.is_late && ' · опоздает'}
+                      </span>
+                    ) : (
+                      plan && <span className="text-sm text-muted mr-2">нет в плане</span>
+                    )}
+
+                    {confirmId === t.id ? (
+                      <span className="flex items-center gap-2 text-sm">
+                        Удалить?
+                        <button onClick={() => deleteTask(t.id)} className="h-9 px-3 rounded-lg bg-danger text-bg font-semibold">Да</button>
+                        <button onClick={() => setConfirmId(null)} className="h-9 px-3 rounded-lg border border-line">Нет</button>
+                      </span>
+                    ) : (
+                      <>
+                        <button onClick={() => setEditingId(t.id)} aria-label={`Изменить «${t.title}»`} className={iconButton}>
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" />
+                          </svg>
+                        </button>
+                        <button onClick={() => setConfirmId(t.id)} aria-label={`Удалить «${t.title}»`} className={`${iconButton} hover:text-danger`}>
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+                          </svg>
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </li>
               )
             })}
           </ul>
         )}
       </div>
+
+      {/* ---------- Связи ---------- */}
+      <LinksCard projectId={id} tasks={tasks} links={links} onChanged={afterChange} />
     </section>
   )
 }

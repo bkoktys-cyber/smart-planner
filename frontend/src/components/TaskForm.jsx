@@ -9,11 +9,13 @@ function FieldError({ children }) {
   return <span role="alert" className="text-danger text-xs font-medium">{children}</span>
 }
 
-export default function TaskForm({ projectId, onSaved, onCancel }) {
-  const [title, setTitle] = useState('')
-  const [hours, setHours] = useState('')
-  const [priority, setPriority] = useState(3)
-  const [deadline, setDeadline] = useState('')
+// task передан — редактируем, не передан — создаём новую
+export default function TaskForm({ projectId, task, onSaved, onCancel }) {
+  const editing = Boolean(task)
+  const [title, setTitle] = useState(task?.title ?? '')
+  const [hours, setHours] = useState(task ? String(task.duration_hours) : '')
+  const [priority, setPriority] = useState(task?.priority ?? 3)
+  const [deadline, setDeadline] = useState(task?.deadline ?? '')
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
 
@@ -26,12 +28,20 @@ export default function TaskForm({ projectId, onSaved, onCancel }) {
     setErrors(next)
     if (Object.keys(next).length) return
 
+    const data = { title: title.trim(), duration_hours: h, priority, deadline: deadline || null }
     setBusy(true)
     try {
-      await api(`/api/projects/${projectId}/tasks`, {
-        method: 'POST',
-        body: { title: title.trim(), duration_hours: h, priority, ...(deadline && { deadline }) },
-      })
+      if (editing) {
+        // Отправляем только изменённые поля. Так старый дедлайн из прошлого
+        // не помешает поменять, например, часы.
+        const changes = Object.fromEntries(
+          Object.entries(data).filter(([key, value]) => value !== (task[key] ?? null)),
+        )
+        if (Object.keys(changes).length === 0) return onCancel()
+        await api(`/api/tasks/${task.id}`, { method: 'PATCH', body: changes })
+      } else {
+        await api(`/api/projects/${projectId}/tasks`, { method: 'POST', body: data })
+      }
       onSaved()
     } catch (err) {
       setErrors({ form: err.message })
@@ -43,12 +53,12 @@ export default function TaskForm({ projectId, onSaved, onCancel }) {
 
   return (
     <form noValidate onSubmit={handleSubmit} className="bg-surface border-[1.5px] border-crit rounded-3xl p-6 grid gap-4 sm:grid-cols-2">
-      <h2 className="font-display font-bold text-lg sm:col-span-2">Новая задача</h2>
+      <h2 className="font-display font-bold text-lg sm:col-span-2">{editing ? 'Изменить задачу' : 'Новая задача'}</h2>
 
       <label className="flex flex-col gap-2 text-sm font-medium sm:col-span-2">
         Название
         <input
-          autoFocus
+          autoFocus={!editing}
           maxLength={200}
           value={title}
           placeholder="Например, Сбор требований"
@@ -86,9 +96,7 @@ export default function TaskForm({ projectId, onSaved, onCancel }) {
               type="button"
               onClick={() => setPriority(p)}
               aria-pressed={priority === p}
-              className={`w-11 h-11 rounded-xl border font-bold ${
-                priority === p ? 'bg-fg text-bg border-fg' : 'border-line hover:border-crit'
-              }`}
+              className={`w-11 h-11 rounded-xl border font-bold ${priority === p ? 'bg-fg text-bg border-fg' : 'border-line hover:border-crit'}`}
             >
               {p}
             </button>
@@ -101,7 +109,7 @@ export default function TaskForm({ projectId, onSaved, onCancel }) {
 
       <div className="flex gap-3 sm:col-span-2">
         <button type="submit" disabled={busy} className="flex-1 h-11 rounded-xl bg-lime text-ink font-bold disabled:opacity-60">
-          {busy ? 'Сохраняем…' : 'Добавить задачу'}
+          {busy ? 'Сохраняем…' : editing ? 'Сохранить' : 'Добавить задачу'}
         </button>
         <button type="button" onClick={onCancel} className="h-11 px-4 rounded-xl border border-line">Отмена</button>
       </div>
