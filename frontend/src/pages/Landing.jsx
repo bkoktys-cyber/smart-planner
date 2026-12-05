@@ -68,7 +68,7 @@ function DemoCard() {
       </div>
 
       <div className="overflow-x-auto">
-        <div className="min-w-[500px]">
+        <div className="min-w-125">
           <div className="grid text-[11px] text-muted pb-1.5" style={grid}>
             <span>дек</span>
             {DAY_NUMBERS.map((n, i) => (
@@ -147,7 +147,7 @@ export default function Landing() {
             <br />
             <span className="bg-lime text-ink dark:bg-transparent dark:text-lime px-2.5 -ml-2.5 rounded-xl">успею.</span>
           </h1>
-          <p className="text-lg leading-relaxed text-muted max-w-[520px]">
+          <p className="text-lg leading-relaxed text-muted max-w-130">
             Добавь задачи и связи между ними — успею построит план по дням, найдёт задачи, которые нельзя задерживать,
             и заранее скажет, если дедлайн не сходится.
           </p>
@@ -165,7 +165,7 @@ export default function Landing() {
 
       {/* Как это работает — тёмная полоса в обеих темах */}
       <section id="how" className="scroll-mt-6 rounded-[28px] bg-ink dark:bg-surface dark:border dark:border-line text-[#F2F0EA] px-6 py-14 sm:px-12 sm:py-20 flex flex-col gap-12">
-        <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-tight max-w-[720px]">
+        <h2 className="font-display font-bold text-3xl sm:text-4xl tracking-tight max-w-180">
           Ты описываешь задачи. Алгоритм — всё остальное.
         </h2>
         <div className="grid gap-10 md:grid-cols-3">
@@ -215,7 +215,7 @@ export default function Landing() {
 
       {/* Призыв */}
       <section className="rounded-[28px] bg-lime text-ink px-6 py-12 sm:px-14 sm:py-16 flex flex-wrap justify-between items-center gap-7">
-        <h2 className="font-display font-extrabold text-3xl sm:text-[44px] leading-[1.05] tracking-tight max-w-[640px]">
+        <h2 className="font-display font-extrabold text-3xl sm:text-[44px] leading-[1.05] tracking-tight max-w-160">
           Дедлайн через две недели? Проверим, что успеешь.
         </h2>
         <Link to={start.to} className="h-14 px-7 rounded-2xl bg-ink text-[#F2F0EA] font-bold flex items-center">
