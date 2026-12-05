@@ -9,11 +9,24 @@ const MAX_TAIL = 14 // срок проекта дальше финиша бол�
 const isWeekend = (iso) => weekday(iso) === 0 || weekday(iso) === 6
 const monthOf = (iso) => MONTHS[Number(iso.slice(5, 7)) - 1]
 const BOX = 'w-4 h-2.5 rounded-sm'
+const BAR = 'h-8 flex items-center px-2 text-xs font-bold whitespace-nowrap overflow-hidden'
+const LATE = 'bg-late text-white dark:text-ink'
 
-function barClass(item) {
-  if (item.is_late) return 'bg-late text-white dark:text-ink'
-  if (item.is_critical) return 'bg-crit text-crit-text'
-  return 'border-[1.5px] border-muted'
+// С какого дня задача опаздывает. null — успевает
+function overdueFrom(item, deadline) {
+  if (!item.is_late) return null
+  if (!deadline || deadline < item.start_date) return item.start_date // опаздывает целиком
+  return addDays(deadline, 1) // со следующего дня после срока
+}
+
+// Флажок срока: треугольник и короткая ножка до полоски
+function DeadlineFlag({ className = '' }) {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" className={`block text-danger ${className}`}>
+      <path d="M0 0h12L6 7z" fill="currentColor" />
+      <path d="M6 6v6" stroke="currentColor" strokeWidth="2" />
+    </svg>
+  )
 }
 
 function Stat({ label, value, danger }) {
@@ -25,10 +38,10 @@ function Stat({ label, value, danger }) {
   )
 }
 
-function LegendItem({ swatch, children }) {
+function LegendItem({ swatch, icon, children }) {
   return (
     <span className="flex items-center gap-2">
-      <span className={swatch} />
+      {icon ?? <span className={swatch} />}
       {children}
     </span>
   )
@@ -56,6 +69,8 @@ export default function GanttChart({ plan, tasks, projectDeadline, stale }) {
   const today = todayIso()
 
   const col = (iso) => diffDays(from, iso) + 2 // номер колонки грида (1-я — названия)
+  const span = (a, b) => ({ gridRow: 1, gridColumn: `${col(a)} / ${col(b) + 1}` }) // с дня a по день b включительно
+  const cell = (iso) => span(iso, iso)
   const inRange = (iso) => iso >= from && iso <= to
   const grid = { gridTemplateColumns: `${NAME_COL}px repeat(${count}, minmax(${DAY_COL}px, 1fr))` }
   const months = monthOf(from) === monthOf(to) ? monthOf(from) : `${monthOf(from)} — ${monthOf(to)}`
@@ -85,9 +100,9 @@ export default function GanttChart({ plan, tasks, projectDeadline, stale }) {
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted">
         <LegendItem swatch={`${BOX} bg-crit`}>Критический путь</LegendItem>
         <LegendItem swatch={`${BOX} border-[1.5px] border-muted`}>Есть резерв</LegendItem>
-        <LegendItem swatch={`${BOX} bg-late`}>Опаздывает</LegendItem>
+        <LegendItem swatch={`${BOX} bg-late`}>Опоздание</LegendItem>
         <LegendItem swatch={`${BOX} bg-bg border border-line`}>Выходные</LegendItem>
-        <LegendItem swatch="w-0.5 h-3.5 rounded bg-danger">Срок задачи</LegendItem>
+        <LegendItem icon={<DeadlineFlag />}>Срок задачи</LegendItem>
         <LegendItem swatch="h-3.5 border-r-2 border-dashed border-danger">Срок проекта</LegendItem>
       </div>
 
@@ -118,7 +133,9 @@ export default function GanttChart({ plan, tasks, projectDeadline, stale }) {
             const task = taskById[item.task_id]
             const hours = task?.duration_hours
             const deadline = task?.deadline
-            const cell = (iso) => ({ gridRow: 1, gridColumn: col(iso) })
+            const lateFrom = overdueFrom(item, deadline)
+            // последний день части «в срок»: весь отрезок, только до срока или ничего
+            const onTimeEnd = !lateFrom ? item.end_date : lateFrom > item.start_date ? deadline : null
             const sub = [
               hours && `${hours} ч`,
               deadline && `срок ${formatDate(deadline)}`,
@@ -127,14 +144,29 @@ export default function GanttChart({ plan, tasks, projectDeadline, stale }) {
 
             return (
               <div key={item.task_id} className="grid min-h-14 items-center border-b border-line/50 last:border-0" style={grid}>
-                {/* полоска задачи: от колонки старта до колонки финиша включительно */}
-                <div
-                  title={`${item.task_title}: ${formatDate(item.start_date)} — ${formatDate(item.end_date)}`}
-                  className={`h-8 mx-0.5 rounded-lg flex items-center justify-center px-1 text-xs font-bold whitespace-nowrap overflow-hidden ${barClass(item)}`}
-                  style={{ gridRow: 1, gridColumn: `${col(item.start_date)} / ${col(item.end_date) + 1}` }}
-                >
-                  {hours} ч
-                </div>
+                {/* часть полоски «в срок» */}
+                {onTimeEnd && (
+                  <div
+                    title={`${item.task_title}: ${formatDate(item.start_date)} — ${formatDate(item.end_date)}`}
+                    className={`${BAR} ml-0.5 rounded-l-lg ${lateFrom ? '' : 'mr-0.5 rounded-r-lg'} ${
+                      item.is_critical ? 'bg-crit text-crit-text' : 'border-[1.5px] border-muted'
+                    }`}
+                    style={span(item.start_date, onTimeEnd)}
+                  >
+                    {hours} ч
+                  </div>
+                )}
+
+                {/* красный хвост — дни после срока */}
+                {lateFrom && (
+                  <div
+                    title={deadline ? `Опоздание: закончится ${formatDate(item.end_date)}, а срок ${formatDate(deadline)}` : 'Опаздывает'}
+                    className={`${BAR} mr-0.5 rounded-r-lg ${onTimeEnd ? '' : 'ml-0.5 rounded-l-lg'} ${LATE}`}
+                    style={span(lateFrom, item.end_date)}
+                  >
+                    {!onTimeEnd && `${hours} ч`}
+                  </div>
+                )}
 
                 {/* выходные поверх полоски — видно, что работа стоит */}
                 {days.filter(isWeekend).map((d) => (
@@ -145,12 +177,11 @@ export default function GanttChart({ plan, tasks, projectDeadline, stale }) {
                   <div className="self-stretch justify-self-end border-r-2 border-dashed border-danger" style={cell(projectDeadline)} />
                 )}
 
+                {/* флажок срока на правой границе дня-дедлайна, над полоской */}
                 {deadline && inRange(deadline) && (
-                  <div
-                    title={`Срок «${item.task_title}»: ${formatDate(deadline)}`}
-                    className="self-stretch justify-self-end w-0.5 my-2 rounded bg-danger"
-                    style={cell(deadline)}
-                  />
+                  <div title={`Срок «${item.task_title}»: ${formatDate(deadline)}`} className="relative self-stretch justify-self-end w-0" style={cell(deadline)}>
+                    <DeadlineFlag className="absolute top-0 left-0 -translate-x-1/2" />
+                  </div>
                 )}
 
                 {/* название прилипает к левому краю при прокрутке */}
