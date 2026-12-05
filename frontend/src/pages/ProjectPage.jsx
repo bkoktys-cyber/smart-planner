@@ -13,6 +13,7 @@ const STAMPS = {
   ok: { text: 'успею ✓', cls: 'text-ok border-ok' },
   risk: { text: 'не успею', cls: 'text-danger border-danger' },
   none: { text: 'нет плана', cls: 'text-muted border-line' },
+  done: { text: 'всё готово', cls: 'text-ok border-ok' },
 }
 
 const STRATEGIES = [
@@ -39,6 +40,7 @@ export default function ProjectPage() {
   const [strategy, setStrategy] = useState('edf')
   const [building, setBuilding] = useState(false)
   const [buildError, setBuildError] = useState('')
+  const [taskError, setTaskError] = useState('')
   const [changed, setChanged] = useState(false) // задачи или связи менялись после плана
   const [settingsOpen, setSettingsOpen] = useState(false)
 
@@ -91,13 +93,28 @@ export default function ProjectPage() {
     buildPlan(s)
   }
 
+  // Галочка «сделано»: done ↔ todo
+  async function toggleDone(task) {
+    setTaskError('')
+    try {
+      await api(`/api/tasks/${task.id}`, {
+        method: 'PATCH',
+        body: { status: task.status === 'done' ? 'todo' : 'done' },
+      })
+      afterChange()
+    } catch (e) {
+      setTaskError(e.message)
+    }
+  }
+
   async function deleteTask(taskId) {
+    setTaskError('')
     try {
       await api(`/api/tasks/${taskId}`, { method: 'DELETE' })
       setConfirmId(null)
       afterChange()
     } catch (e) {
-      setBuildError(e.message)
+      setTaskError(e.message)
     }
   }
 
@@ -105,18 +122,26 @@ export default function ProjectPage() {
   if (!project) return <p className="py-16 text-muted">Загружаем проект…</p>
 
   const titles = Object.fromEntries(tasks.map((t) => [t.id, t.title]))
-  const planByTask = Object.fromEntries((plan?.items ?? []).map((i) => [i.task_id, i]))
-  const missingInPlan = plan && tasks.some((t) => !planByTask[t.id])
-  const stale = Boolean(plan) && (changed || missingInPlan)
+  const activeTasks = tasks.filter((t) => t.status !== 'done')
+  const doneCount = tasks.length - activeTasks.length
+  const allDone = tasks.length > 0 && activeTasks.length === 0
 
-  const status = !plan ? 'none' : plan.is_feasible ? 'ok' : 'risk'
+  const planByTask = Object.fromEntries((plan?.items ?? []).map((i) => [i.task_id, i]))
+  const missingInPlan = Boolean(plan) && activeTasks.some((t) => !planByTask[t.id]) // новая задача или сняли галочку
+  const doneInPlan = Boolean(plan) && tasks.some((t) => t.status === 'done' && planByTask[t.id]) // поставили галочку
+  const stale = Boolean(plan) && !allDone && (changed || missingInPlan || doneInPlan)
+
+  let status = !plan ? 'none' : plan.is_feasible ? 'ok' : 'risk'
+  if (allDone) status = 'done'
   const stamp = STAMPS[status]
-  const totalHours = tasks.reduce((sum, t) => sum + t.duration_hours, 0)
+
+  const remainingHours = activeTasks.reduce((sum, t) => sum + t.duration_hours, 0)
   const meta = [
     project.deadline && `Срок ${formatDate(project.deadline)}`,
     `${tasks.length} ${plural(tasks.length, ['задача', 'задачи', 'задач'])}`,
-    `${totalHours} ч`,
-    plan && `финиш ${formatDate(plan.finish_date)}`,
+    doneCount > 0 && `${doneCount} сделано`,
+    doneCount > 0 ? `осталось ${remainingHours} ч` : `${remainingHours} ч`,
+    plan && !allDone && `финиш ${formatDate(plan.finish_date)}`,
   ].filter(Boolean).join(' · ')
 
   return (
@@ -149,6 +174,7 @@ export default function ProjectPage() {
           </button>
         </div>
       </div>
+
       {settingsOpen && (
         <ProjectSettings
           project={project}
@@ -161,6 +187,7 @@ export default function ProjectPage() {
           }}
         />
       )}
+
       {/* ---------- План ---------- */}
       <div className="bg-surface border-[1.5px] border-line rounded-3xl p-6 flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -183,7 +210,7 @@ export default function ProjectPage() {
                 </button>
               ))}
             </div>
-            <button onClick={() => buildPlan()} disabled={building || tasks.length === 0} className="h-12 px-5 rounded-xl bg-lime text-ink font-bold disabled:opacity-50">
+            <button onClick={() => buildPlan()} disabled={building || activeTasks.length === 0} className="h-12 px-5 rounded-xl bg-lime text-ink font-bold disabled:opacity-50">
               {building ? 'Считаем…' : plan ? 'Перестроить план' : 'Составить план'}
             </button>
           </div>
@@ -191,37 +218,48 @@ export default function ProjectPage() {
 
         <p className="text-sm text-muted -mt-2">{STRATEGIES.find(([key]) => key === strategy)[2]}.</p>
 
-        {stale && (
-          <div className="flex items-center gap-3 rounded-2xl border border-crit px-4 py-3 text-sm">
-            <span className="w-2 h-2 rounded-full bg-crit shrink-0" />
-            Задачи или связи изменились после построения плана — нажми «Перестроить план».
+        {allDone ? (
+          <div className="rounded-2xl bg-surface-2 px-5 py-6 flex flex-col gap-1">
+            <span className="font-display font-bold text-lg">Все задачи выполнены 🎉</span>
+            <span className="text-sm text-muted">
+              Планировать нечего. Сними галочку с задачи или добавь новую — и план снова можно будет построить.
+            </span>
           </div>
-        )}
-
-        {buildError && <p role="alert" className="text-danger text-sm border border-danger rounded-2xl px-4 py-3">{buildError}</p>}
-
-        {plan && <GanttChart plan={plan} tasks={tasks} projectDeadline={project.deadline} stale={stale} />}
-
-        {plan && (
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-semibold">Предупреждения</span>
-            {plan.warnings.length === 0 ? (
-              <span className="text-sm text-muted">Нет — все задачи успевают к своим срокам.</span>
-            ) : (
-              plan.warnings.map((w) => <span key={w} className="text-sm text-danger">{w}</span>)
+        ) : (
+          <>
+            {stale && (
+              <div className="flex items-center gap-3 rounded-2xl border border-crit px-4 py-3 text-sm">
+                <span className="w-2 h-2 rounded-full bg-crit shrink-0" />
+                Задачи или связи изменились после построения плана — нажми «Перестроить план».
+              </div>
             )}
-          </div>
-        )}
 
-        {!plan && tasks.length > 0 && (
-          <p className="text-sm text-muted">Нажми «Составить план» — алгоритм разложит задачи по рабочим дням и найдёт критический путь.</p>
+            {buildError && <p role="alert" className="text-danger text-sm border border-danger rounded-2xl px-4 py-3">{buildError}</p>}
+
+            {plan && <GanttChart plan={plan} tasks={tasks} projectDeadline={project.deadline} stale={stale} />}
+
+            {plan && (
+              <div className="flex flex-col gap-2">
+                <span className="text-sm font-semibold">Предупреждения</span>
+                {plan.warnings.length === 0 ? (
+                  <span className="text-sm text-muted">Нет — все задачи успевают к своим срокам.</span>
+                ) : (
+                  plan.warnings.map((w) => <span key={w} className="text-sm text-danger">{w}</span>)
+                )}
+              </div>
+            )}
+
+            {!plan && activeTasks.length > 0 && (
+              <p className="text-sm text-muted">Нажми «Составить план» — алгоритм разложит задачи по рабочим дням и найдёт критический путь.</p>
+            )}
+          </>
         )}
       </div>
 
       {/* ---------- «Что если» и сравнение стратегий ---------- */}
-      {tasks.length > 0 && (
+      {activeTasks.length > 0 && (
         <div className="grid gap-5 lg:grid-cols-5 items-start">
-          <WhatIfCard projectId={id} tasks={tasks} strategy={plan?.strategy ?? strategy} className="lg:col-span-3" />
+          <WhatIfCard projectId={id} tasks={activeTasks} strategy={plan?.strategy ?? strategy} className="lg:col-span-3" />
           <CompareCard
             projectId={id}
             tasks={tasks}
@@ -248,6 +286,7 @@ export default function ProjectPage() {
       {/* ---------- Задачи ---------- */}
       <div className="bg-surface border-[1.5px] border-line rounded-3xl p-6 flex flex-col gap-2">
         <h2 className="font-display font-bold text-xl mb-2">Задачи</h2>
+        {taskError && <p role="alert" className="text-sm text-danger border border-danger rounded-xl px-4 py-3">{taskError}</p>}
 
         {tasks.length === 0 ? (
           <p className="text-muted py-6">Пока нет задач. Добавь первую — например, «Сбор требований» на 4 часа.</p>
@@ -270,17 +309,42 @@ export default function ProjectPage() {
                 )
               }
 
-              const item = planByTask[t.id]
-              let dot = 'bg-line'
-              if (item) dot = item.is_late ? 'bg-late' : item.is_critical ? 'bg-crit' : 'border-2 border-muted'
+              const done = t.status === 'done'
+              const item = done ? null : planByTask[t.id]
+              // обводка кружка — состояние задачи в плане
+              let ring = 'border-line'
+              if (item) ring = item.is_late ? 'border-late' : item.is_critical ? 'border-crit' : 'border-muted'
               const after = links.filter((l) => l.successor_id === t.id).map((l) => titles[l.predecessor_id])
 
               return (
                 <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-4 border-b border-line last:border-0">
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${dot}`} />
+                    <button
+                      onClick={() => toggleDone(t)}
+                      aria-pressed={done}
+                      aria-label={done ? `Вернуть «${t.title}» в работу` : `Отметить «${t.title}» выполненной`}
+                      title={done ? 'Вернуть в работу' : 'Отметить выполненной'}
+                      className={`group w-7 h-7 rounded-full shrink-0 border-2 flex items-center justify-center transition ${
+                        done ? 'bg-ok border-ok text-bg' : `${ring} hover:border-ok`
+                      }`}
+                    >
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="3.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                        className={done ? '' : 'text-ok opacity-0 group-hover:opacity-100'}
+                      >
+                        <path d="M5 12.5l4.5 4.5L19 7.5" />
+                      </svg>
+                    </button>
                     <div className="flex flex-col min-w-0">
-                      <span className="font-semibold">{t.title}</span>
+                      <span className={`font-semibold ${done ? 'line-through text-muted' : ''}`}>{t.title}</span>
                       <span className="text-sm text-muted">
                         {t.duration_hours} ч · приоритет {t.priority}
                         {t.deadline && ` · срок ${formatDate(t.deadline)}`}
@@ -290,7 +354,9 @@ export default function ProjectPage() {
                   </div>
 
                   <div className="flex items-center gap-2 ml-auto">
-                    {item ? (
+                    {done ? (
+                      <span className="text-sm font-semibold text-ok mr-2">готово ✓</span>
+                    ) : item ? (
                       <span className={`text-sm font-medium mr-2 ${item.is_late ? 'text-danger' : ''}`}>
                         {formatDate(item.start_date)} — {formatDate(item.end_date)}
                         {item.is_late && ' · опоздает'}

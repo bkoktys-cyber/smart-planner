@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -22,13 +23,31 @@ class _Computed:
 
 
 def _load(db: Session, user: User, project_id: int):
-    """Загружает проект, его задачи и связи. Проверяет права доступа."""
+    """Загружает проект, его НЕвыполненные задачи и связи между ними. Проверяет права доступа."""
     project = get_project(db, user, project_id)
-    tasks = list_tasks(db, user, project_id)
-    if not tasks:
+    all_tasks = list_tasks(db, user, project_id)
+    if not all_tasks:
         raise BusinessRuleError("В проекте нет задач — нечего планировать")
-    links = [(link.predecessor_id, link.successor_id) for link in list_links(db, user, project_id)]
+
+    # Выполненные задачи в план не идут
+    tasks = [t for t in all_tasks if t.status != "done"]
+    if not tasks:
+        raise BusinessRuleError("Все задачи выполнены — планировать нечего")
+
+    # Связи оставляем только между невыполненными задачами:
+    # готовый предшественник больше никого не держит
+    active_ids = {t.id for t in tasks}
+    links = [
+        (link.predecessor_id, link.successor_id)
+        for link in list_links(db, user, project_id)
+        if link.predecessor_id in active_ids and link.successor_id in active_ids
+    ]
     return project, tasks, links
+
+
+def _plan_start(project: Project) -> date:
+    """План начинается сегодня. Если проект ещё не стартовал — с даты его старта."""
+    return max(project.start_date, date.today())
 
 
 def _compute(
@@ -55,7 +74,7 @@ def _compute(
     ]
     try:
         schedule = build_schedule(
-            plan_tasks, links, project.start_date, hours_per_day, STRATEGIES[strategy_name]
+            plan_tasks, links, _plan_start(project), hours_per_day, STRATEGIES[strategy_name]
         )
     except CycleError as error:
         raise BusinessRuleError(str(error))
@@ -140,7 +159,8 @@ def what_if(
     project, tasks, links = _load(db, user, project_id)
     titles = {t.id: t.title for t in tasks}
     if task_id not in titles:
-        raise NotFoundError("Задача не найдена в этом проекте")
+        # выполненные задачи в расчёт не входят — задерживаться им некуда
+        raise NotFoundError("Задача не найдена среди невыполненных задач проекта")
 
     hours = user.work_hours_per_day
     before = _compute(project, tasks, links, hours, strategy_name)
