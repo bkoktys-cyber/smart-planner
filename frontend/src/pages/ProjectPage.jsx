@@ -7,6 +7,7 @@ import LinksCard from '../components/LinksCard'
 import GanttChart from '../components/GanttChart'
 import WhatIfCard from '../components/WhatIfCard'
 import CompareCard from '../components/CompareCard'
+import ProjectSettings from '../components/ProjectSettings'
 
 const STAMPS = {
   ok: { text: 'успею ✓', cls: 'text-ok border-ok' },
@@ -39,6 +40,7 @@ export default function ProjectPage() {
   const [building, setBuilding] = useState(false)
   const [buildError, setBuildError] = useState('')
   const [changed, setChanged] = useState(false) // задачи или связи менялись после плана
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -132,9 +134,33 @@ export default function ProjectPage() {
           <button onClick={() => setAdding(true)} className="h-12 px-5 rounded-xl border-[1.5px] border-line font-semibold hover:border-crit">
             + Задача
           </button>
+          <button
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Настройки проекта"
+            title="Настройки проекта"
+            className="w-12 h-12 rounded-xl border-[1.5px] border-line text-muted hover:text-fg hover:border-crit flex items-center justify-center"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" />
+              <circle cx="15" cy="6" r="2" />
+              <circle cx="9" cy="12" r="2" />
+              <circle cx="17" cy="18" r="2" />
+            </svg>
+          </button>
         </div>
       </div>
-
+      {settingsOpen && (
+        <ProjectSettings
+          project={project}
+          tasksCount={tasks.length}
+          onClose={() => setSettingsOpen(false)}
+          onSaved={(changes) => {
+            setSettingsOpen(false)
+            if ('deadline' in changes) setChanged(true) // новый срок проекта — план надо пересчитать
+            load()
+          }}
+        />
+      )}
       {/* ---------- План ---------- */}
       <div className="bg-surface border-[1.5px] border-line rounded-3xl p-6 flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
