@@ -8,6 +8,7 @@ import GanttChart from '../components/GanttChart'
 import WhatIfCard from '../components/WhatIfCard'
 import CompareCard from '../components/CompareCard'
 import ProjectSettings from '../components/ProjectSettings'
+import ErrorState from '../components/ErrorState'
 
 const STAMPS = {
   ok: { text: 'успею ✓', cls: 'text-ok border-ok' },
@@ -118,7 +119,15 @@ export default function ProjectPage() {
     }
   }
 
-  if (error) return <p className="py-16 text-danger">{error}</p>
+    if (error) {
+    return (
+      <ErrorState
+        code={error.includes('не найден') ? '404' : undefined}
+        title={error}
+        text="Возможно, проект удалили или ссылка ведёт на чужой проект."
+      />
+    )
+  }
   if (!project) return <p className="py-16 text-muted">Загружаем проект…</p>
 
   const titles = Object.fromEntries(tasks.map((t) => [t.id, t.title]))

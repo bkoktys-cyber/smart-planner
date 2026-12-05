@@ -7,6 +7,7 @@ import Projects from './pages/Projects'
 import ProjectPage from './pages/ProjectPage'
 import Profile from './pages/Profile'
 import AdminUsers from './pages/AdminUsers'
+import ErrorState from './components/ErrorState'
 
 export default function App() {
   return (
@@ -21,7 +22,10 @@ export default function App() {
           <Route path="/projects/:id" element={<RequireAuth><ProjectPage /></RequireAuth>} />
           <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
           <Route path="/admin/users" element={<RequireAuth><AdminUsers /></RequireAuth>} />
-          <Route path="*" element={<p className="py-16 text-muted">Страница не найдена</p>} />
+          <Route
+          path="*"
+          element={<ErrorState code="404" title="Такой страницы нет" text="Проверь адрес или вернись на главную." to="/" action="На главную" />}
+          />
         </Routes>
       </main>
     </div>

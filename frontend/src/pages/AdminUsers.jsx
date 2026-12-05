@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { plural } from '../lib/format'
+import ErrorState from '../components/ErrorState'
 
 export default function AdminUsers() {
   const { user } = useAuth()
@@ -42,16 +42,7 @@ export default function AdminUsers() {
   // Ссылку видит только админ, но адрес можно ввести руками — поэтому проверяем и здесь.
   // Настоящая защита всё равно на сервере: без роли admin API ответит 403.
   if (!isAdmin) {
-    return (
-      <section className="py-16 flex flex-col items-start gap-4">
-        <span className="font-display font-extrabold text-7xl text-muted">403</span>
-        <h1 className="font-display font-bold text-2xl">Сюда можно только администратору</h1>
-        <p className="text-muted">У твоего аккаунта роль «пользователь».</p>
-        <Link to="/projects" className="h-12 px-5 rounded-xl bg-lime text-ink font-bold flex items-center">
-          К моим проектам
-        </Link>
-      </section>
-    )
+    return <ErrorState code="403" title="Сюда можно только администратору" text="У твоего аккаунта роль «пользователь»." />
   }
 
   const admins = users?.filter((u) => u.role === 'admin').length ?? 0
