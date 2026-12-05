@@ -4,6 +4,7 @@ import { api } from '../api'
 import { formatDate, plural } from '../lib/format'
 import TaskForm from '../components/TaskForm'
 import LinksCard from '../components/LinksCard'
+import GanttChart from '../components/GanttChart'
 
 const STAMPS = {
   ok: { text: 'успею ✓', cls: 'text-ok border-ok' },
@@ -164,7 +165,7 @@ export default function ProjectPage() {
         )}
 
         {buildError && <p role="alert" className="text-danger text-sm border border-danger rounded-2xl px-4 py-3">{buildError}</p>}
-
+        {plan && <GanttChart plan={plan} tasks={tasks} projectDeadline={project.deadline} stale={stale} />}
         {plan && (
           <div className="flex flex-col gap-2">
             <span className="text-sm font-semibold">Предупреждения</span>
