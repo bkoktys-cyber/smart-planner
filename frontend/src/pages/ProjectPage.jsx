@@ -5,6 +5,8 @@ import { formatDate, plural } from '../lib/format'
 import TaskForm from '../components/TaskForm'
 import LinksCard from '../components/LinksCard'
 import GanttChart from '../components/GanttChart'
+import WhatIfCard from '../components/WhatIfCard'
+import CompareCard from '../components/CompareCard'
 
 const STAMPS = {
   ok: { text: 'успею ✓', cls: 'text-ok border-ok' },
@@ -67,11 +69,11 @@ export default function ProjectPage() {
     load()
   }
 
-  async function buildPlan() {
+  async function buildPlan(s = strategy) {
     setBuildError('')
     setBuilding(true)
     try {
-      const result = await api(`/api/projects/${id}/schedules`, { method: 'POST', body: { strategy } })
+      const result = await api(`/api/projects/${id}/schedules`, { method: 'POST', body: { strategy: s } })
       setPlan(result)
       setChanged(false)
     } catch (e) {
@@ -79,6 +81,12 @@ export default function ProjectPage() {
     } finally {
       setBuilding(false)
     }
+  }
+
+  // «Применить» из сравнения стратегий: переключаем и сразу перестраиваем план
+  function applyStrategy(s) {
+    setStrategy(s)
+    buildPlan(s)
   }
 
   async function deleteTask(taskId) {
@@ -149,7 +157,7 @@ export default function ProjectPage() {
                 </button>
               ))}
             </div>
-            <button onClick={buildPlan} disabled={building || tasks.length === 0} className="h-12 px-5 rounded-xl bg-lime text-ink font-bold disabled:opacity-50">
+            <button onClick={() => buildPlan()} disabled={building || tasks.length === 0} className="h-12 px-5 rounded-xl bg-lime text-ink font-bold disabled:opacity-50">
               {building ? 'Считаем…' : plan ? 'Перестроить план' : 'Составить план'}
             </button>
           </div>
@@ -165,7 +173,9 @@ export default function ProjectPage() {
         )}
 
         {buildError && <p role="alert" className="text-danger text-sm border border-danger rounded-2xl px-4 py-3">{buildError}</p>}
+
         {plan && <GanttChart plan={plan} tasks={tasks} projectDeadline={project.deadline} stale={stale} />}
+
         {plan && (
           <div className="flex flex-col gap-2">
             <span className="text-sm font-semibold">Предупреждения</span>
@@ -181,6 +191,22 @@ export default function ProjectPage() {
           <p className="text-sm text-muted">Нажми «Составить план» — алгоритм разложит задачи по рабочим дням и найдёт критический путь.</p>
         )}
       </div>
+
+      {/* ---------- «Что если» и сравнение стратегий ---------- */}
+      {tasks.length > 0 && (
+        <div className="grid gap-5 lg:grid-cols-5 items-start">
+          <WhatIfCard projectId={id} tasks={tasks} strategy={plan?.strategy ?? strategy} className="lg:col-span-3" />
+          <CompareCard
+            projectId={id}
+            tasks={tasks}
+            links={links}
+            current={plan?.strategy}
+            onApply={applyStrategy}
+            busy={building}
+            className="lg:col-span-2"
+          />
+        </div>
+      )}
 
       {adding && (
         <TaskForm
