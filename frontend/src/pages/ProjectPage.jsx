@@ -259,7 +259,7 @@ export default function ProjectPage() {
       {/* ---------- «Что если» и сравнение стратегий ---------- */}
       {activeTasks.length > 0 && (
         <div className="grid gap-5 lg:grid-cols-5 items-start">
-          <WhatIfCard projectId={id} tasks={activeTasks} strategy={plan?.strategy ?? strategy} className="lg:col-span-3" />
+            <WhatIfCard projectId={id} tasks={tasks} strategy={plan?.strategy ?? strategy} className="lg:col-span-3" />
           <CompareCard
             projectId={id}
             tasks={tasks}

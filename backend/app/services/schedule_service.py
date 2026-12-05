@@ -152,19 +152,22 @@ def get_schedule(db: Session, user: User, schedule_id: int) -> ScheduleRun:
 # ---------- «Что если» ----------
 
 def what_if(
-    db: Session, user: User, project_id: int, task_id: int, delay_hours: int, strategy_name: str
+    db: Session, user: User, project_id: int, delays: dict[int, int], strategy_name: str
 ) -> dict:
-    """Сравнивает обычный план и план, где задача task_id длится на delay_hours дольше.
-    Ничего не сохраняет."""
+    """Сравнивает обычный план и план, где задачи из delays длятся дольше.
+
+    delays — сценарий: {id задачи: дополнительные часы}. Ничего не сохраняет.
+    """
     project, tasks, links = _load(db, user, project_id)
     titles = {t.id: t.title for t in tasks}
-    if task_id not in titles:
-        # выполненные задачи в расчёт не входят — задерживаться им некуда
-        raise NotFoundError("Задача не найдена среди невыполненных задач проекта")
+    for task_id in delays:
+        if task_id not in titles:
+            # выполненные задачи в расчёт не входят — задерживаться им некуда
+            raise NotFoundError("Задача не найдена среди невыполненных задач проекта")
 
     hours = user.work_hours_per_day
     before = _compute(project, tasks, links, hours, strategy_name)
-    after = _compute(project, tasks, links, hours, strategy_name, {task_id: delay_hours})
+    after = _compute(project, tasks, links, hours, strategy_name, delays)
 
     before_items = {item.task_id: item for item in before.schedule.items}
     changes = []
@@ -182,8 +185,7 @@ def what_if(
             })
 
     return {
-        "task_id": task_id,
-        "delay_hours": delay_hours,
+        "delays": [{"task_id": t, "delay_hours": h} for t, h in delays.items()],
         "strategy": strategy_name,
         "old_finish_date": before.schedule.finish_date,
         "new_finish_date": after.schedule.finish_date,

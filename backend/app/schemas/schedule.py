@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 StrategyName = Literal["edf", "priority"]
 
@@ -40,10 +40,24 @@ class ScheduleOut(ScheduleSummaryOut):
 
 # ---------- «Что если» ----------
 
-class WhatIfRequest(BaseModel):
+class DelayIn(BaseModel):
+    """Одна задержка в сценарии: задача и сколько часов она съест сверх плана."""
+
     task_id: int
     delay_hours: int = Field(gt=0, le=1000)
+
+
+class WhatIfRequest(BaseModel):
+    delays: list[DelayIn] = Field(min_length=1, max_length=50)
     strategy: StrategyName = "edf"
+
+    @field_validator("delays")
+    @classmethod
+    def unique_tasks(cls, value: list[DelayIn]) -> list[DelayIn]:
+        ids = [d.task_id for d in value]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Одна задача указана в сценарии дважды")
+        return value
 
 
 class TaskShiftOut(BaseModel):
@@ -56,8 +70,7 @@ class TaskShiftOut(BaseModel):
 
 
 class WhatIfOut(BaseModel):
-    task_id: int
-    delay_hours: int
+    delays: list[DelayIn]
     strategy: str
     old_finish_date: date
     new_finish_date: date

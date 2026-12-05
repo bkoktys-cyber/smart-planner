@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
-import { formatDate } from '../lib/format'
+import { formatDate, plural } from '../lib/format'
 
 const MAX_DELAY = 24 // часов на ползунке
 
 // Короткий вывод по ответу сервера
 function verdictOf(result, changes) {
   if (changes.length === 0) {
-    return { text: 'Ничего не сдвинется — задержка помещается в свободное время рабочего дня.', tone: 'text-ok' }
+    return { text: 'Ничего не сдвинется — задержки помещаются в свободное время рабочих дней.', tone: 'text-ok' }
   }
   const finish =
     result.finish_shift_days === 0
@@ -20,29 +20,44 @@ function verdictOf(result, changes) {
 }
 
 export default function WhatIfCard({ projectId, tasks, strategy, className = '' }) {
-  const [taskId, setTaskId] = useState(tasks[0]?.id ?? null)
-  const [delay, setDelay] = useState(0)
-  const [result, setResult] = useState(null)
+  const active = tasks.filter((t) => t.status !== 'done')
+  const [selectedId, setSelectedId] = useState(active[0]?.id ?? null)
+  const [delays, setDelays] = useState({}) // сценарий: { id задачи: часы задержки }
+  const [result, setResult] = useState(null) // { key, data } — ответ и сценарий, для которого он посчитан
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  // Если выбранную задачу удалили — берём первую
-  const selected = tasks.find((t) => t.id === taskId) ?? tasks[0]
+  // Если выбранную задачу выполнили или удалили — берём первую
+  const selected = active.find((t) => t.id === selectedId) ?? active[0]
+  const delay = delays[selected?.id] ?? 0
+
+  // Сценарий для сервера: только ненулевые задержки невыполненных задач
+  const scenario = active
+    .filter((t) => delays[t.id] > 0)
+    .map((t) => ({ task_id: t.id, delay_hours: delays[t.id] }))
+  // Сценарий одной строкой: эффект перезапустится, только когда он реально поменялся
+  const scenarioKey = JSON.stringify(scenario)
+  const totalDelay = scenario.reduce((sum, d) => sum + d.delay_hours, 0)
+
+  function changeDelay(value) {
+    setDelays((prev) => ({ ...prev, [selected.id]: value }))
+  }
 
   useEffect(() => {
-    if (!selected || delay === 0) return
+    const items = JSON.parse(scenarioKey)
+    if (items.length === 0) return
     let cancelled = false
 
     // Ждём 300 мс после последнего движения ползунка, чтобы не дёргать сервер на каждый шаг
     const timer = setTimeout(async () => {
       setLoading(true)
       try {
-        const r = await api(`/api/projects/${projectId}/what-if`, {
+        const data = await api(`/api/projects/${projectId}/what-if`, {
           method: 'POST',
-          body: { task_id: selected.id, delay_hours: delay, strategy },
+          body: { delays: items, strategy },
         })
         if (!cancelled) {
-          setResult(r)
+          setResult({ key: scenarioKey, data })
           setError('')
         }
       } catch (e) {
@@ -52,21 +67,28 @@ export default function WhatIfCard({ projectId, tasks, strategy, className = '' 
       }
     }, 300)
 
-    // Ползунок сдвинули снова — старый запрос нам больше не нужен
+    // Сценарий поменялся снова — старый запрос нам больше не нужен
     return () => {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [projectId, selected, delay, strategy])
+  }, [projectId, scenarioKey, strategy, tasks])
 
-  const shown = delay > 0 && result?.task_id === selected?.id ? result : null
+  const shown = scenario.length > 0 ? result?.data : null
+  const pending = scenario.length > 0 && (loading || result?.key !== scenarioKey) // ждём свежий ответ
   const changes = shown ? shown.changes.filter((c) => c.shift_days !== 0) : []
 
   let body
-  if (delay > 0 && error) {
+  if (scenario.length > 0 && error) {
     body = <span className="text-sm text-danger">{error}</span>
   } else if (!shown) {
-    body = <span className="text-sm text-muted">{delay === 0 ? 'Сдвинь ползунок — покажу, что изменится.' : 'Считаем…'}</span>
+    body = (
+      <span className="text-sm text-muted">
+        {scenario.length === 0
+          ? 'Выбери задачу и сдвинь ползунок. Можно задержать несколько задач — посчитаю всё вместе.'
+          : 'Считаем…'}
+      </span>
+    )
   } else {
     const verdict = verdictOf(shown, changes)
     body = (
@@ -91,23 +113,29 @@ export default function WhatIfCard({ projectId, tasks, strategy, className = '' 
   return (
     <div className={`bg-surface border-[1.5px] border-line rounded-3xl p-6 flex flex-col gap-5 ${className}`}>
       <div className="flex flex-col gap-1">
-        <h2 className="font-display font-bold text-xl">Что если задача задержится?</h2>
-        <p className="text-sm text-muted">Алгоритм пересчитает план с задержкой. В базу ничего не сохраняется.</p>
+        <h2 className="font-display font-bold text-xl">Что если задачи задержатся?</h2>
+        <p className="text-sm text-muted">Собери сценарий из задержек — алгоритм пересчитает план. В базу ничего не сохраняется.</p>
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {tasks.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTaskId(t.id)}
-            aria-pressed={selected?.id === t.id}
-            className={`h-10 px-4 rounded-full border-[1.5px] text-sm font-semibold ${
-              selected?.id === t.id ? 'bg-fg text-bg border-fg' : 'border-line hover:border-crit'
-            }`}
-          >
-            {t.title}
-          </button>
-        ))}
+        {active.map((t) => {
+          const isSelected = selected?.id === t.id
+          return (
+            <button
+              key={t.id}
+              onClick={() => setSelectedId(t.id)}
+              aria-pressed={isSelected}
+              className={`h-10 px-4 rounded-full border-[1.5px] text-sm font-semibold flex items-center gap-2 ${
+                isSelected ? 'bg-fg text-bg border-fg' : 'border-line hover:border-crit'
+              }`}
+            >
+              {t.title}
+              {delays[t.id] > 0 && (
+                <span className="text-xs font-bold bg-lime text-ink rounded-full px-2 py-0.5">+{delays[t.id]} ч</span>
+              )}
+            </button>
+          )
+        })}
       </div>
 
       <div className="flex flex-col gap-2">
@@ -122,7 +150,7 @@ export default function WhatIfCard({ projectId, tasks, strategy, className = '' 
           max={MAX_DELAY}
           step={1}
           value={delay}
-          onChange={(e) => setDelay(Number(e.target.value))}
+          onChange={(e) => changeDelay(Number(e.target.value))}
           className="w-full h-7 accent-crit"
         />
         <div className="flex justify-between text-xs text-muted">
@@ -131,7 +159,18 @@ export default function WhatIfCard({ projectId, tasks, strategy, className = '' 
         </div>
       </div>
 
-      <div className={`bg-surface-2 rounded-2xl p-4 flex flex-col gap-3 transition ${loading ? 'opacity-60' : ''}`}>
+      {scenario.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <span className="text-muted">
+            В сценарии {scenario.length} {plural(scenario.length, ['задержка', 'задержки', 'задержек'])} · всего +{totalDelay} ч
+          </span>
+          <button onClick={() => setDelays({})} className="font-semibold hover:text-danger">
+            Сбросить всё
+          </button>
+        </div>
+      )}
+
+      <div className={`bg-surface-2 rounded-2xl p-4 flex flex-col gap-3 transition ${pending ? 'opacity-60' : ''}`}>
         {body}
       </div>
     </div>

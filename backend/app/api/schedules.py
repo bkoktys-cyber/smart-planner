@@ -32,9 +32,9 @@ def get_schedule(schedule_id: int, user: CurrentUser, db: DbSession):
 
 @router.post("/api/projects/{project_id}/what-if", response_model=WhatIfOut)
 def what_if(project_id: int, data: WhatIfRequest, user: CurrentUser, db: DbSession):
-    return schedule_service.what_if(
-        db, user, project_id, data.task_id, data.delay_hours, data.strategy
-    )
+    # Список задержек из запроса → словарь {задача: часы}, который понимает расчёт
+    delays = {d.task_id: d.delay_hours for d in data.delays}
+    return schedule_service.what_if(db, user, project_id, delays, data.strategy)
 
 
 @router.get("/api/projects/{project_id}/compare-strategies", response_model=CompareOut)
