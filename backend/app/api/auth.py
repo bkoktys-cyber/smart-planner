@@ -4,8 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 
 from app.api.deps import CurrentUser, DbSession
-from app.schemas.user import Token, UserOut, UserRegister
-from app.services import auth_service
+from app.schemas.user import Token, UserOut, UserRegister, UserUpdate
+from app.services import auth_service, user_service
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -34,3 +34,8 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], db: DbSession):
 @router.get("/me", response_model=UserOut)
 def me(user: CurrentUser):
     return user
+
+
+@router.patch("/me", response_model=UserOut)
+def update_me(data: UserUpdate, user: CurrentUser, db: DbSession):
+    return user_service.update_profile(db, user, data)

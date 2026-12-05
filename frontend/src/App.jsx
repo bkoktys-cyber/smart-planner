@@ -5,6 +5,8 @@ import Landing from './pages/Landing'
 import AuthPage from './pages/AuthPage'
 import Projects from './pages/Projects'
 import ProjectPage from './pages/ProjectPage'
+import Profile from './pages/Profile'
+import AdminUsers from './pages/AdminUsers'
 
 export default function App() {
   return (
@@ -17,6 +19,8 @@ export default function App() {
           <Route path="/register" element={<AuthPage mode="register" />} />
           <Route path="/projects" element={<RequireAuth><Projects /></RequireAuth>} />
           <Route path="/projects/:id" element={<RequireAuth><ProjectPage /></RequireAuth>} />
+          <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
+          <Route path="/admin/users" element={<RequireAuth><AdminUsers /></RequireAuth>} />
           <Route path="*" element={<p className="py-16 text-muted">Страница не найдена</p>} />
         </Routes>
       </main>
