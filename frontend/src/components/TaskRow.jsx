@@ -20,6 +20,9 @@ export default function TaskRow({
   item, // задача в плане (или null)
   hasPlan,
   after, // названия задач, после которых идёт эта
+  blocked, // нельзя отметить: не сделаны задачи, которые идут до неё
+  hint, // подсказка для кружка
+  error, // объяснение, почему галочку поставить или снять нельзя
   confirming,
   onToggleDone,
   onEdit,
@@ -33,16 +36,18 @@ export default function TaskRow({
   if (item) ring = item.is_late ? 'border-late' : item.is_critical ? 'border-crit' : 'border-muted'
   const status = statusOf(task, item, hasPlan)
 
+  let checkClass = `${ring} hover:border-ok`
+  if (done) checkClass = 'bg-ok border-ok text-bg'
+  else if (blocked) checkClass = 'border-dashed border-muted opacity-60'
+
   return (
     <li className="flex items-start gap-3 py-4 border-b border-line last:border-0">
       <button
         onClick={onToggleDone}
         aria-pressed={done}
         aria-label={done ? `Вернуть «${task.title}» в работу` : `Отметить «${task.title}» выполненной`}
-        title={done ? 'Вернуть в работу' : 'Отметить выполненной'}
-        className={`group mt-0.5 w-7 h-7 rounded-full shrink-0 border-2 flex items-center justify-center transition ${
-          done ? 'bg-ok border-ok text-bg' : `${ring} hover:border-ok`
-        }`}
+        title={hint}
+        className={`group mt-0.5 w-7 h-7 rounded-full shrink-0 border-2 flex items-center justify-center transition ${checkClass}`}
       >
         <svg
           width="14"
@@ -54,7 +59,7 @@ export default function TaskRow({
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden="true"
-          className={done ? '' : 'text-ok opacity-0 group-hover:opacity-100'}
+          className={done ? '' : blocked ? 'hidden' : 'text-ok opacity-0 group-hover:opacity-100'}
         >
           <path d="M5 12.5l4.5 4.5L19 7.5" />
         </svg>
@@ -69,6 +74,7 @@ export default function TaskRow({
         {after.length > 0 && <span className="text-xs text-muted">после: {after.join(', ')}</span>}
         {/* телефон: статус под названием */}
         {status && <span className={`sm:hidden mt-1 text-sm ${status.cls}`}>{status.text}</span>}
+        {error && <span role="alert" className="mt-1 text-sm text-danger">{error}</span>}
       </div>
 
       {/* компьютер: статус справа */}

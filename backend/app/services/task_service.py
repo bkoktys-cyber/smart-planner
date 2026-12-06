@@ -8,6 +8,10 @@ from app.services.errors import BusinessRuleError, ConflictError, NotFoundError
 from app.services.project_service import get_project
 
 
+def _quoted(tasks: list[Task]) -> str:
+    return ", ".join(f"«{t.title}»" for t in tasks)
+
+
 # ---------- Задачи ----------
 
 def get_task(db: Session, user: User, task_id: int) -> Task:
@@ -32,9 +36,39 @@ def create_task(db: Session, user: User, project_id: int, data: TaskCreate) -> T
     return task
 
 
+def _check_status_change(db: Session, task: Task, new_status: str) -> None:
+    """Галочки должны идти по связям.
+
+    Нельзя закончить задачу раньше тех, что идут ДО неё,
+    и нельзя вернуть в работу задачу, ПОСЛЕ которой что-то уже сделано.
+    """
+    if new_status == "done" and task.status != "done":
+        unfinished = db.scalars(
+            select(Task)
+            .join(TaskLink, TaskLink.predecessor_id == Task.id)
+            .where(TaskLink.successor_id == task.id, Task.status != "done")
+            .order_by(Task.id)
+        ).all()
+        if unfinished:
+            raise BusinessRuleError("Сначала заверши: " + _quoted(unfinished))
+
+    if new_status != "done" and task.status == "done":
+        finished = db.scalars(
+            select(Task)
+            .join(TaskLink, TaskLink.successor_id == Task.id)
+            .where(TaskLink.predecessor_id == task.id, Task.status == "done")
+            .order_by(Task.id)
+        ).all()
+        if finished:
+            raise BusinessRuleError("Сначала верни в работу: " + _quoted(finished))
+
+
 def update_task(db: Session, user: User, task_id: int, data: TaskUpdate) -> Task:
     task = get_task(db, user, task_id)
-    for field, value in data.model_dump(exclude_unset=True).items():
+    changes = data.model_dump(exclude_unset=True)
+    if "status" in changes:
+        _check_status_change(db, task, changes["status"])
+    for field, value in changes.items():
         setattr(task, field, value)
     db.commit()
     db.refresh(task)
@@ -73,6 +107,14 @@ def create_link(db: Session, user: User, project_id: int, data: LinkCreate) -> T
     new_pair = (data.predecessor_id, data.successor_id)
     if new_pair in existing:
         raise ConflictError("Такая связь уже есть")
+
+    # Связь не должна противоречить галочкам: сделанная задача не может идти после несделанной
+    before = db.get(Task, data.predecessor_id)
+    after = db.get(Task, data.successor_id)
+    if after.status == "done" and before.status != "done":
+        raise BusinessRuleError(
+            f"«{after.title}» уже сделана, а «{before.title}» ещё нет — такая связь противоречит галочкам"
+        )
 
     # Проверяем алгоритмом из ядра: не появится ли цикл после добавления связи
     cycle = DependencyGraph(list(task_ids), existing + [new_pair]).find_cycle()

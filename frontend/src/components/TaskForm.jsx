@@ -9,8 +9,9 @@ function FieldError({ children }) {
   return <span role="alert" className="text-danger text-xs font-medium">{children}</span>
 }
 
-// task передан — редактируем, не передан — создаём новую
-export default function TaskForm({ projectId, task, onSaved, onCancel }) {
+// task передан — редактируем, не передан — создаём новую.
+// framed = false — без рамки и заголовка (для модального окна)
+export default function TaskForm({ projectId, task, onSaved, onCancel, framed = true }) {
   const editing = Boolean(task)
   const [title, setTitle] = useState(task?.title ?? '')
   const [hours, setHours] = useState(task ? String(task.duration_hours) : '')
@@ -52,13 +53,17 @@ export default function TaskForm({ projectId, task, onSaved, onCancel }) {
   const border = (field) => (errors[field] ? 'border-danger' : 'border-line focus:border-crit')
 
   return (
-    <form noValidate onSubmit={handleSubmit} className="bg-surface border-[1.5px] border-crit rounded-3xl p-6 grid gap-4 sm:grid-cols-2">
-      <h2 className="font-display font-bold text-lg sm:col-span-2">{editing ? 'Изменить задачу' : 'Новая задача'}</h2>
+    <form
+      noValidate
+      onSubmit={handleSubmit}
+      className={`grid gap-4 sm:grid-cols-2 ${framed ? 'bg-surface border-[1.5px] border-crit rounded-3xl p-6' : ''}`}
+    >
+      {framed && <h2 className="font-display font-bold text-lg sm:col-span-2">{editing ? 'Изменить задачу' : 'Новая задача'}</h2>}
 
       <label className="flex flex-col gap-2 text-sm font-medium sm:col-span-2">
         Название
         <input
-          autoFocus={!editing}
+          data-autofocus={editing ? undefined : ''}
           maxLength={200}
           value={title}
           placeholder="Например, Сбор требований"

@@ -10,6 +10,7 @@ import WhatIfCard from '../components/WhatIfCard'
 import CompareCard from '../components/CompareCard'
 import ProjectSettings from '../components/ProjectSettings'
 import ErrorState from '../components/ErrorState'
+import Modal from '../components/Modal'
 
 const STAMPS = {
   ok: { text: 'успею ✓', cls: 'text-ok border-ok' },
@@ -27,6 +28,8 @@ function formatDateTime(iso) {
   return new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
+const quoted = (list) => list.map((t) => `«${t.title}»`).join(', ')
+
 export default function ProjectPage() {
   const { id } = useParams()
   const [project, setProject] = useState(null)
@@ -40,7 +43,7 @@ export default function ProjectPage() {
   const [strategy, setStrategy] = useState('edf')
   const [building, setBuilding] = useState(false)
   const [buildError, setBuildError] = useState('')
-  const [taskError, setTaskError] = useState('')
+  const [rowError, setRowError] = useState(null) // { taskId, message } — ошибка у конкретной задачи
   const [changed, setChanged] = useState(false) // задачи или связи менялись после плана
   const [settingsOpen, setSettingsOpen] = useState(false)
 
@@ -93,28 +96,44 @@ export default function ProjectPage() {
     buildPlan(s)
   }
 
-  // Галочка «сделано»: done ↔ todo
+  // Связи и галочки: какие задачи до этой ещё не сделаны, какие после неё уже сделаны
+  const taskById = (taskId) => tasks.find((t) => t.id === taskId)
+  const unfinishedBefore = (taskId) =>
+    links
+      .filter((l) => l.successor_id === taskId)
+      .map((l) => taskById(l.predecessor_id))
+      .filter((t) => t && t.status !== 'done')
+  const finishedAfter = (taskId) =>
+    links
+      .filter((l) => l.predecessor_id === taskId)
+      .map((l) => taskById(l.successor_id))
+      .filter((t) => t && t.status === 'done')
+
+  // Галочка «сделано»: done ↔ todo. Те же правила, что на сервере, — проверяем сразу, без запроса
   async function toggleDone(task) {
-    setTaskError('')
+    setRowError(null)
+    const done = task.status === 'done'
+    const blockers = done ? finishedAfter(task.id) : unfinishedBefore(task.id)
+    if (blockers.length > 0) {
+      const message = done ? `Сначала верни в работу: ${quoted(blockers)}` : `Сначала заверши: ${quoted(blockers)}`
+      return setRowError({ taskId: task.id, message })
+    }
     try {
-      await api(`/api/tasks/${task.id}`, {
-        method: 'PATCH',
-        body: { status: task.status === 'done' ? 'todo' : 'done' },
-      })
+      await api(`/api/tasks/${task.id}`, { method: 'PATCH', body: { status: done ? 'todo' : 'done' } })
       afterChange()
     } catch (e) {
-      setTaskError(e.message)
+      setRowError({ taskId: task.id, message: e.message })
     }
   }
 
   async function deleteTask(taskId) {
-    setTaskError('')
+    setRowError(null)
     try {
       await api(`/api/tasks/${taskId}`, { method: 'DELETE' })
       setConfirmId(null)
       afterChange()
     } catch (e) {
-      setTaskError(e.message)
+      setRowError({ taskId, message: e.message })
     }
   }
 
@@ -182,6 +201,21 @@ export default function ProjectPage() {
           </button>
         </div>
       </div>
+
+      {/* ---------- Модальные окна ---------- */}
+      {adding && (
+        <Modal title="Новая задача" onClose={() => setAdding(false)}>
+          <TaskForm
+            projectId={id}
+            framed={false}
+            onCancel={() => setAdding(false)}
+            onSaved={() => {
+              setAdding(false)
+              afterChange()
+            }}
+          />
+        </Modal>
+      )}
 
       {settingsOpen && (
         <ProjectSettings
@@ -280,46 +314,47 @@ export default function ProjectPage() {
         </div>
       )}
 
-      {adding && (
-        <TaskForm
-          projectId={id}
-          onCancel={() => setAdding(false)}
-          onSaved={() => {
-            setAdding(false)
-            afterChange()
-          }}
-        />
-      )}
-
       {/* ---------- Задачи ---------- */}
       <div className="bg-surface border-[1.5px] border-line rounded-3xl p-6 flex flex-col gap-2">
         <h2 className="font-display font-bold text-xl mb-2">Задачи</h2>
-        {taskError && <p role="alert" className="text-sm text-danger border border-danger rounded-xl px-4 py-3">{taskError}</p>}
 
         {tasks.length === 0 ? (
-          <p className="text-muted py-6">Пока нет задач. Добавь первую — например, «Сбор требований» на 4 часа.</p>
+          <p className="text-muted py-6">Пока нет задач. Нажми «+ Задача» — например, «Сбор требований» на 4 часа.</p>
         ) : (
           <ul className="flex flex-col">
-            {tasks.map((t) =>
-              editingId === t.id ? (
-                <li key={t.id} className="py-3">
-                  <TaskForm
-                    projectId={id}
-                    task={t}
-                    onCancel={() => setEditingId(null)}
-                    onSaved={() => {
-                      setEditingId(null)
-                      afterChange()
-                    }}
-                  />
-                </li>
-              ) : (
+            {tasks.map((t) => {
+              if (editingId === t.id) {
+                return (
+                  <li key={t.id} className="py-3">
+                    <TaskForm
+                      projectId={id}
+                      task={t}
+                      onCancel={() => setEditingId(null)}
+                      onSaved={() => {
+                        setEditingId(null)
+                        afterChange()
+                      }}
+                    />
+                  </li>
+                )
+              }
+
+              const done = t.status === 'done'
+              const before = done ? [] : unfinishedBefore(t.id)
+              const blocked = before.length > 0
+              let hint = done ? 'Вернуть в работу' : 'Отметить выполненной'
+              if (blocked) hint = `Сначала заверши: ${quoted(before)}`
+
+              return (
                 <TaskRow
                   key={t.id}
                   task={t}
-                  item={t.status === 'done' ? null : planByTask[t.id]}
+                  item={done ? null : planByTask[t.id]}
                   hasPlan={Boolean(plan)}
                   after={links.filter((l) => l.successor_id === t.id).map((l) => titles[l.predecessor_id])}
+                  blocked={blocked}
+                  hint={hint}
+                  error={rowError?.taskId === t.id ? rowError.message : ''}
                   confirming={confirmId === t.id}
                   onToggleDone={() => toggleDone(t)}
                   onEdit={() => setEditingId(t.id)}
@@ -327,8 +362,8 @@ export default function ProjectPage() {
                   onCancelDelete={() => setConfirmId(null)}
                   onDelete={() => deleteTask(t.id)}
                 />
-              ),
-            )}
+              )
+            })}
           </ul>
         )}
       </div>
