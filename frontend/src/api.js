@@ -1,4 +1,5 @@
-const API_URL = 'http://127.0.0.1:8000'
+// Запросы идут на тот же адрес, что и сайт: Vite перешлёт /api на сервер (см. vite.config.js)
+const API_URL = ''
 
 export function getToken() {
   return localStorage.getItem('token')
