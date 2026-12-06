@@ -1,4 +1,5 @@
 import { addDays, diffDays, formatDate, plural, todayIso, weekday } from '../lib/format'
+import PlanByDays from './PlanByDays'
 
 const WEEKDAYS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб']
 const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь']
@@ -29,11 +30,12 @@ function DeadlineFlag({ className = '' }) {
   )
 }
 
+// На телефоне — строка «подпись … значение», на компьютере — плитка
 function Stat({ label, value, danger }) {
   return (
-    <div className="bg-surface-2 rounded-2xl px-4 py-3 flex flex-col gap-1">
+    <div className="bg-surface-2 rounded-2xl px-4 py-3 flex sm:flex-col items-baseline sm:items-start justify-between gap-x-3 gap-y-1">
       <span className="text-xs text-muted">{label}</span>
-      <span className={`font-display font-bold text-lg ${danger ? 'text-danger' : ''}`}>{value}</span>
+      <span className={`font-display font-bold text-base sm:text-lg text-right sm:text-left ${danger ? 'text-danger' : ''}`}>{value}</span>
     </div>
   )
 }
@@ -88,7 +90,7 @@ export default function GanttChart({ plan, tasks, projectDeadline, stale }) {
 
   return (
     <div className={`flex flex-col gap-4 transition ${stale ? 'opacity-50' : ''}`}>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-2 sm:gap-3 sm:grid-cols-3">
         <Stat label="Финиш" value={formatDate(finish)} />
         <Stat label="Срок проекта" value={reserveText} danger={reserve !== null && reserve < 0} />
         <Stat
@@ -97,7 +99,13 @@ export default function GanttChart({ plan, tasks, projectDeadline, stale }) {
         />
       </div>
 
-      <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted">
+      {/* ---- Телефон: план по дням вместо диаграммы */}
+      <div className="md:hidden">
+        <PlanByDays plan={plan} tasks={tasks} />
+      </div>
+
+      {/* ---- Компьютер: легенда и диаграмма Ганта */}
+      <div className="hidden md:flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted">
         <LegendItem swatch={`${BOX} bg-crit`}>Критический путь</LegendItem>
         <LegendItem swatch={`${BOX} border-[1.5px] border-muted`}>Есть резерв</LegendItem>
         <LegendItem swatch={`${BOX} bg-late`}>Опоздание</LegendItem>
@@ -106,8 +114,7 @@ export default function GanttChart({ plan, tasks, projectDeadline, stale }) {
         <LegendItem swatch="h-3.5 border-r-2 border-dashed border-danger">Срок проекта</LegendItem>
       </div>
 
-      {/* ---- 3. Диаграмма: на узком экране прокручивается вбок */}
-      <div className="overflow-x-auto">
+      <div className="hidden md:block overflow-x-auto">
         <div style={{ minWidth: NAME_COL + count * DAY_COL }}>
           {/* Шапка с днями */}
           <div className="grid text-xs border-b border-line pb-2" style={grid}>

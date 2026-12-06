@@ -1,8 +1,38 @@
 import { useState } from 'react'
 import { api } from '../api'
 
-const selectClass =
-  'h-11 min-w-0 flex-1 rounded-xl border border-line bg-bg px-3 focus:border-crit focus:outline-none'
+// Свой вид выпадающего списка: иначе Safari на iPhone рисует его тоньше и по-своему
+function TaskSelect({ label, placeholder, value, onChange, tasks }) {
+  return (
+    <div className="relative min-w-0 w-full sm:flex-1">
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-11 w-full appearance-none rounded-xl border border-line bg-bg pl-3 pr-10 focus:border-crit focus:outline-none"
+      >
+        <option value="">{placeholder}</option>
+        {tasks.map((t) => (
+          <option key={t.id} value={t.id}>{t.title}</option>
+        ))}
+      </select>
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted"
+      >
+        <path d="M6 9l6 6 6-6" />
+      </svg>
+    </div>
+  )
+}
 
 export default function LinksCard({ projectId, tasks, links, onChanged }) {
   const [before, setBefore] = useState('')
@@ -83,15 +113,9 @@ export default function LinksCard({ projectId, tasks, links, onChanged }) {
       )}
 
       <form noValidate onSubmit={addLink} className="flex flex-col sm:flex-row sm:items-center gap-3">
-        <select aria-label="Задача, которая идёт сначала" value={before} onChange={(e) => setBefore(e.target.value)} className={selectClass}>
-          <option value="">Сначала…</option>
-          {tasks.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
-        </select>
+        <TaskSelect label="Задача, которая идёт сначала" placeholder="Сначала…" value={before} onChange={setBefore} tasks={tasks} />
         <span className="text-sm text-muted text-center">→ потом →</span>
-        <select aria-label="Задача, которая идёт потом" value={after} onChange={(e) => setAfter(e.target.value)} className={selectClass}>
-          <option value="">Потом…</option>
-          {tasks.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}
-        </select>
+        <TaskSelect label="Задача, которая идёт потом" placeholder="Потом…" value={after} onChange={setAfter} tasks={tasks} />
         <button type="submit" disabled={busy || tasks.length < 2} className="h-11 px-5 rounded-xl bg-lime text-ink font-bold disabled:opacity-50">
           Добавить
         </button>

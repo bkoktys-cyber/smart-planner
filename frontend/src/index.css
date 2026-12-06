@@ -67,3 +67,11 @@ body {
     border-radius: 10px;
   }
 }
+@layer base {
+  /* iPhone приближает страницу, если шрифт поля меньше 16px — не даём ему этого делать */
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}
