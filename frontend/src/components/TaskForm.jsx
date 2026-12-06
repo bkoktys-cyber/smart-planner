@@ -45,7 +45,8 @@ export default function TaskForm({ projectId, task, onSaved, onCancel, framed = 
       }
       onSaved()
     } catch (err) {
-      setErrors({ form: err.message })
+            // Дубль названия — показываем под полем «Название», остальное — внизу формы
+      setErrors(err.message.includes('уже есть задача') ? { title: err.message } : { form: err.message })
       setBusy(false)
     }
   }

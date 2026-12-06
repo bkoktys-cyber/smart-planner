@@ -10,6 +10,13 @@ from app.services.project_service import get_project
 
 def _quoted(tasks: list[Task]) -> str:
     return ", ".join(f"«{t.title}»" for t in tasks)
+def _check_title_free(db: Session, project_id: int, title: str, exclude_id: int | None = None) -> None:
+    """В одном проекте названия задач не повторяются (без учёта регистра и пробелов по краям):
+    иначе в связях, списках и подсказках не отличить одну задачу от другой."""
+    wanted = title.strip().casefold()
+    for other in db.scalars(select(Task).where(Task.project_id == project_id)):
+        if other.id != exclude_id and other.title.strip().casefold() == wanted:
+            raise ConflictError(f"В проекте уже есть задача «{other.title}»")
 
 
 # ---------- Задачи ----------
@@ -29,6 +36,7 @@ def list_tasks(db: Session, user: User, project_id: int) -> list[Task]:
 
 def create_task(db: Session, user: User, project_id: int, data: TaskCreate) -> Task:
     project = get_project(db, user, project_id)
+    _check_title_free(db, project.id, data.title)
     task = Task(project_id=project.id, **data.model_dump())
     db.add(task)
     db.commit()
@@ -66,6 +74,8 @@ def _check_status_change(db: Session, task: Task, new_status: str) -> None:
 def update_task(db: Session, user: User, task_id: int, data: TaskUpdate) -> Task:
     task = get_task(db, user, task_id)
     changes = data.model_dump(exclude_unset=True)
+    if "title" in changes:
+        _check_title_free(db, task.project_id, changes["title"], exclude_id=task.id)
     if "status" in changes:
         _check_status_change(db, task, changes["status"])
     for field, value in changes.items():
