@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Наша папка frontend/src/lib — это код сайта, а не Python-библиотеки
+!frontend/src/lib/
+

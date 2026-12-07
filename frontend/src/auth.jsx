@@ -12,7 +12,7 @@ export function AuthProvider({ children }) {
     if (getToken()) {
       api('/api/auth/me')
         .then(setUser)
-        .catch(() => setToken(null))
+        .catch(() => {}) // при 401 api() сам удалит токен; если сервер недоступен — не разлогиниваем
         .finally(() => setLoading(false))
     }
     const onLogout = () => setUser(null)

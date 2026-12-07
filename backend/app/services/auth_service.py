@@ -15,10 +15,12 @@ class InvalidCredentials(Exception):
 
 
 def register_user(db: Session, data: UserRegister) -> User:
-    if db.scalar(select(User).where(User.email == data.email)):
+    # Email храним в нижнем регистре: Demo@mail.by и demo@mail.by — один и тот же адрес
+    email = data.email.lower()
+    if db.scalar(select(User).where(User.email == email)):
         raise EmailAlreadyExists()
     user = User(
-        email=data.email,
+        email=email,
         name=data.name,
         password_hash=hash_password(data.password),
     )
@@ -29,6 +31,8 @@ def register_user(db: Session, data: UserRegister) -> User:
 
 
 def authenticate(db: Session, email: str, password: str) -> str:
+    # Приводим к тому же виду, что при регистрации: без пробелов по краям и в нижнем регистре
+    email = email.strip().lower()
     user = db.scalar(select(User).where(User.email == email))
     if user is None or not verify_password(password, user.password_hash):
         raise InvalidCredentials()

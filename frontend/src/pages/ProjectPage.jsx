@@ -11,6 +11,7 @@ import CompareCard from '../components/CompareCard'
 import ProjectSettings from '../components/ProjectSettings'
 import ErrorState from '../components/ErrorState'
 import Modal from '../components/Modal'
+import { ProjectPageSkeleton } from '../components/Skeleton'
 
 
 const STAMPS = {
@@ -147,7 +148,7 @@ export default function ProjectPage() {
       />
     )
   }
-  if (!project) return <p className="py-16 text-muted">Загружаем проект…</p>
+  if (!project) return <ProjectPageSkeleton />
 
   const titles = Object.fromEntries(tasks.map((t) => [t.id, t.title]))
   const activeTasks = tasks.filter((t) => t.status !== 'done')

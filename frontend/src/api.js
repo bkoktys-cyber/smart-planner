@@ -23,7 +23,13 @@ export async function api(path, { method = 'GET', body, form } = {}) {
     payload = JSON.stringify(body)
   }
 
-  const res = await fetch(API_URL + path, { method, headers, body: payload })
+  let res
+  try {
+    res = await fetch(API_URL + path, { method, headers, body: payload })
+  } catch {
+    // fetch падает, только если сервер вообще не ответил: выключен или нет сети
+    throw new Error('Сервер недоступен. Проверь, что он запущен, и попробуй ещё раз')
+  }
   if (res.status === 204) return null
   // Токен протух или недействителен — выходим из аккаунта
   if (res.status === 401 && token) {
