@@ -3,6 +3,7 @@ import { api } from '../api'
 import { useAuth } from '../auth'
 import { plural } from '../lib/format'
 import ErrorState from '../components/ErrorState'
+import { ListSkeleton } from '../components/Skeleton'
 
 export default function AdminUsers() {
   const { user } = useAuth()
@@ -60,7 +61,7 @@ export default function AdminUsers() {
       </div>
 
       {error && <p role="alert" className="text-sm text-danger border border-danger rounded-xl px-4 py-3">{error}</p>}
-      {!users && !error && <p className="text-muted">Загружаем…</p>}
+      {!users && !error && <ListSkeleton />}
 
       {users && (
         <ul className="bg-surface border-[1.5px] border-line rounded-3xl px-6 py-2 flex flex-col">

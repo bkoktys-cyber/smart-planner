@@ -3,6 +3,8 @@ import { api } from '../api'
 import { plural } from '../lib/format'
 import ProjectCard from '../components/ProjectCard'
 import NewProjectForm from '../components/NewProjectForm'
+import { ProjectsSkeleton } from '../components/Skeleton'
+import ErrorState from '../components/ErrorState'
 
 // К каждому проекту догружаем задачи и последний построенный план
 async function loadDetails(project) {
@@ -41,8 +43,8 @@ export default function Projects() {
       .catch((e) => setError(e.message))
   }, [])
 
-  if (error) return <p className="py-16 text-danger">{error}</p>
-  if (!projects) return <p className="py-16 text-muted">Загружаем проекты…</p>
+  if (error) return <ErrorState title="Не удалось загрузить проекты" text={error} to="/" action="На главную" />
+  if (!projects) return <ProjectsSkeleton />
 
   const risky = projects.filter((p) => statusOf(p) === 'risk').length
   const visible = projects.filter((p) => filter === 'all' || statusOf(p) === filter)

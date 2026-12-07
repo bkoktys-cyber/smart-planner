@@ -12,6 +12,7 @@ import ProjectSettings from '../components/ProjectSettings'
 import ErrorState from '../components/ErrorState'
 import Modal from '../components/Modal'
 
+
 const STAMPS = {
   ok: { text: 'успею ✓', cls: 'text-ok border-ok' },
   risk: { text: 'не успею', cls: 'text-danger border-danger' },
