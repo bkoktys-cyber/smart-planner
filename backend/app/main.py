@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app.api import auth, projects, schedules, tasks, users
 from app.core.request_logging import log_requests
+from app.observers.user_observer import register as register_user_observer
 from app.services.errors import BusinessRuleError, ConflictError, NotFoundError, ServiceError
 
 # Наши сообщения (логгеры "uspeyu.*") выводим в консоль
@@ -21,6 +22,8 @@ app.add_middleware(
 )
 # Своё middleware: срабатывает на каждый запрос
 app.middleware("http")(log_requests)
+# Подписываем наблюдателей на события моделей
+register_user_observer()
 
 app.include_router(auth.router)
 app.include_router(users.router)
