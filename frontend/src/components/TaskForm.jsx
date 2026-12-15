@@ -81,7 +81,7 @@ export default function TaskForm({ projectId, task, onSaved, onCancel, framed = 
           inputMode="numeric"
           min={1}
           value={hours}
-          placeholder="4"
+          placeholder="Например, 4"
           onChange={(e) => setHours(e.target.value)}
           className={`${inputClass} ${border('hours')}`}
         />
