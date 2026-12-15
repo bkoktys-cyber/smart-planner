@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import DateTime, Integer, String, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, validates
 
 from app.database import Base
 
@@ -18,3 +18,8 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+    @validates("email")
+    def _normalize_email(self, key: str, value: str) -> str:
+        """Мутатор: почта всегда хранится без пробелов по краям и в нижнем регистре."""
+        return value.strip().lower()
