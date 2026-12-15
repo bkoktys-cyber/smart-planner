@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.domain.scheduling.dependency_graph import CycleError
 from app.domain.scheduling.scheduler import PlanTask, Schedule, build_schedule
@@ -142,7 +142,15 @@ def list_schedules(db: Session, user: User, project_id: int) -> list[ScheduleRun
 
 
 def get_schedule(db: Session, user: User, schedule_id: int) -> ScheduleRun:
-    run = db.get(ScheduleRun, schedule_id)
+    # Жадная загрузка (аналог with('items.task') в Laravel):
+    # план, его пункты и задачи пунктов — тремя SQL-запросами при любом числе задач.
+    # Без неё каждый пункт догружал свою задачу отдельным запросом (проблема N+1).
+    query = (
+        select(ScheduleRun)
+        .where(ScheduleRun.id == schedule_id)
+        .options(selectinload(ScheduleRun.items).selectinload(ScheduledItem.task))
+    )
+    run = db.scalar(query)
     if run is None:
         raise NotFoundError("План не найден")
     get_project(db, user, run.project_id)

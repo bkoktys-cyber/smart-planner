@@ -1,9 +1,15 @@
-from fastapi.middleware.cors import CORSMiddleware
+import logging
+
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api import auth, projects, schedules, tasks, users
+from app.core.request_logging import log_requests
 from app.services.errors import BusinessRuleError, ConflictError, NotFoundError, ServiceError
+
+# Наши сообщения (логгеры "uspeyu.*") выводим в консоль
+logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(message)s")
 
 app = FastAPI(title="Smart Planner API")
 app.add_middleware(
@@ -13,6 +19,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Своё middleware: срабатывает на каждый запрос
+app.middleware("http")(log_requests)
 
 app.include_router(auth.router)
 app.include_router(users.router)
